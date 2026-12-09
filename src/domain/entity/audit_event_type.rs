@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "audit_event_type", rename_all = "snake_case")]
 pub enum AuditEventType {
+    #[default]
     DataChange,
     Refusal,
     SecurityEdge,
@@ -32,13 +31,7 @@ impl FromStr for AuditEventType {
             "data_change" => Ok(Self::DataChange),
             "refusal" => Ok(Self::Refusal),
             "security_edge" => Ok(Self::SecurityEdge),
-            _ => Err(format!("Unknown AuditEventType variant: {}", s)),
+            _ => Err(format!("Unknown AuditEventType variant: {s}")),
         }
-    }
-}
-
-impl Default for AuditEventType {
-    fn default() -> Self {
-        Self::DataChange
     }
 }

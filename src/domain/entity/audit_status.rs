@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "audit_status", rename_all = "snake_case")]
 pub enum AuditStatus {
+    #[default]
     Success,
     Failure,
 }
@@ -29,13 +28,7 @@ impl FromStr for AuditStatus {
         match s.to_lowercase().as_str() {
             "success" => Ok(Self::Success),
             "failure" => Ok(Self::Failure),
-            _ => Err(format!("Unknown AuditStatus variant: {}", s)),
+            _ => Err(format!("Unknown AuditStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for AuditStatus {
-    fn default() -> Self {
-        Self::Success
     }
 }
