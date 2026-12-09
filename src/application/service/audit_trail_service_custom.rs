@@ -345,22 +345,27 @@ impl backbone_core::http::HistoryProvider for AuditHistoryProvider {
             .await
             .map_err(|e| e.to_string())?;
 
+        // A column that does not decode is a schema drift to surface, not a blank field to
+        // show: every read below fails the request instead of defaulting.
         let entries = rows
             .iter()
-            .map(|r| backbone_core::http::HistoryEntry {
-                occurred_at: r
-                    .try_get::<chrono::DateTime<chrono::Utc>, _>("occurred_at")
-                    .map(|t| t.to_rfc3339())
-                    .unwrap_or_default(),
-                action: r.try_get::<String, _>("action").unwrap_or_default(),
-                actor: r.try_get::<String, _>("actor").unwrap_or_default(),
-                changed: r
-                    .try_get::<Value, _>("changed")
-                    .unwrap_or(Value::Object(Default::default())),
-                reason: r.try_get::<Option<String>, _>("reason").ok().flatten(),
-                correlation_id: r.try_get::<Option<String>, _>("correlation_id").ok().flatten(),
+            .map(|r| -> Result<backbone_core::http::HistoryEntry, sqlx::Error> {
+                Ok(backbone_core::http::HistoryEntry {
+                    occurred_at: r
+                        .try_get::<chrono::DateTime<chrono::Utc>, _>("occurred_at")?
+                        .to_rfc3339(),
+                    action: r.try_get::<String, _>("action")?,
+                    actor: r.try_get::<String, _>("actor")?,
+                    // `changed` is nullable: a row without a diff reads as an empty object.
+                    changed: r
+                        .try_get::<Option<Value>, _>("changed")?
+                        .unwrap_or_else(|| Value::Object(serde_json::Map::new())),
+                    reason: r.try_get::<Option<String>, _>("reason")?,
+                    correlation_id: r.try_get::<Option<String>, _>("correlation_id")?,
+                })
             })
-            .collect();
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
 
         Ok(Some(entries))
     }
