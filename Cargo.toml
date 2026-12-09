@@ -1,6 +1,6 @@
 [package]
 name = "backbone-auditlog"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2021"
 description = "Append-only data-change audit trail for Postgres: the audit_trails table and the capture function that row triggers call"
 license = "MIT OR Apache-2.0"
@@ -23,8 +23,8 @@ unsafe_code = "forbid"
 # or `rev = "<commit-sha>"`. Cargo dedupes the git fetch — the repo is only
 # cloned once even though four crates reference it.
 # -----------------------------------------------------------------------------
-backbone-core = { version = "3.18.0", features = ["postgres"] }
-backbone-orm = { version = "3.18.0" }
+backbone-core = { version = "3.21.0", features = ["postgres"] }
+backbone-orm = { version = "3.21.0" }
 backbone-auth = { version = "3.0.0" }
 backbone-messaging = { version = "3.0.0" }
 
