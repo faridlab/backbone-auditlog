@@ -31,12 +31,15 @@
 //! ```
 //!
 //! Requires a superuser-capable `DATABASE_URL` (it mints and tears down the
-//! probe role); defaults to the decorated dev database on :5433. When that
+//! probe role); defaults to the decorated dev database on :5433. The probe role
+//! connects to the same host, port and database as `DATABASE_URL` (only the user
+//! and password differ), so any port works. When that
 //! database is unreachable the tests SKIP (env), they do not fail. The rows
 //! the visibility matrix commits cannot be deleted (append-only) and are left
 //! behind, tagged with a per-run prefix so re-runs never collide — the
 //! accepted cost of a cross-connection fence proof.
 
+use sqlx::postgres::PgConnectOptions;
 use sqlx::PgPool;
 
 use backbone_auditlog::application::service::{
@@ -56,10 +59,25 @@ const UNIT_A: &str = "00000000-0000-0000-0001-00000000000a"; // company
 const UNIT_B: &str = "00000000-0000-0000-0001-00000000000b"; // company
 const UNIT_BRANCH: &str = "00000000-0000-0000-0001-00000000000c"; // branch
 
-async fn admin() -> Option<PgPool> {
-    let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+/// The admin connection string: `DATABASE_URL`, else the decorated dev database on :5433.
+fn database_url() -> String {
+    std::env::var("DATABASE_URL").unwrap_or_else(|_| {
         "postgresql://postgres:postgres@localhost:5433/backbone_auditlog_decorated".to_string()
-    });
+    })
+}
+
+/// The probe role's connection: the admin URL's host, port and database, with only the
+/// user and password replaced.
+fn restricted_options() -> PgConnectOptions {
+    database_url()
+        .parse::<PgConnectOptions>()
+        .expect("DATABASE_URL must be a valid Postgres URL")
+        .username(ROLE)
+        .password(PWD)
+}
+
+async fn admin() -> Option<PgPool> {
+    let url = database_url();
     match PgPool::connect(&url).await {
         Ok(pool) => Some(pool),
         Err(e) => {
@@ -87,11 +105,9 @@ async fn bootstrap_role(admin: &PgPool) -> PgPool {
     ] {
         sqlx::query(&stmt).execute(admin).await.unwrap();
     }
-    PgPool::connect(&format!(
-        "postgresql://{ROLE}:{PWD}@localhost:5433/backbone_auditlog_decorated"
-    ))
-    .await
-    .expect("connect probe role")
+    PgPool::connect_with(restricted_options())
+        .await
+        .expect("connect probe role")
 }
 
 /// Bind one request's scope on a connection: the acting unit (write stamp)
