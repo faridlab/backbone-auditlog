@@ -16,10 +16,13 @@
 //!
 //! Requires DATABASE_URL (defaults to the module dev database on :5433)
 //! backed by a superuser-capable role so it can mint/teardown the probe role.
+//! The probe role connects to the same host, port and database as `DATABASE_URL`
+//! (only the user and password differ), so any port works.
 //! The one row this probe commits cannot be deleted (append-only) and is left
 //! behind — a row per run in a scratch database is the accepted cost of
 //! proving a cross-connection fence.
 
+use sqlx::postgres::PgConnectOptions;
 use sqlx::PgPool;
 
 use backbone_auditlog::application::service::{
@@ -30,10 +33,25 @@ use backbone_auditlog::domain::entity::{AuditEventType, AuditStatus};
 const ROLE: &str = "bbaud_fence_probe";
 const PWD: &str = "probe";
 
-async fn admin() -> Option<PgPool> {
-    let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+/// The admin connection string: `DATABASE_URL`, else the module dev database on :5433.
+fn database_url() -> String {
+    std::env::var("DATABASE_URL").unwrap_or_else(|_| {
         "postgresql://postgres:postgres@localhost:5433/backbone_auditlog".to_string()
-    });
+    })
+}
+
+/// The probe role's connection: the admin URL's host, port and database, with only the
+/// user and password replaced.
+fn restricted_options() -> PgConnectOptions {
+    database_url()
+        .parse::<PgConnectOptions>()
+        .expect("DATABASE_URL must be a valid Postgres URL")
+        .username(ROLE)
+        .password(PWD)
+}
+
+async fn admin() -> Option<PgPool> {
+    let url = database_url();
     match PgPool::connect(&url).await {
         Ok(pool) => Some(pool),
         Err(e) => {
@@ -131,11 +149,9 @@ async fn plain_role_is_default_denied_until_the_decorator_composes() {
         .await
         .expect("the owner's verb write must succeed under the armed half-fence");
 
-    let restricted = PgPool::connect(&format!(
-        "postgresql://{ROLE}:{PWD}@localhost:5433/backbone_auditlog"
-    ))
-    .await
-    .expect("connect probe role");
+    let restricted = PgPool::connect_with(restricted_options())
+        .await
+        .expect("connect probe role");
 
     // Bare read: zero rows — default-deny with no policy admitting the role.
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM auditlog.audit_trails WHERE id=$1")

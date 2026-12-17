@@ -36,3 +36,12 @@ in metaphora. Cite the code (for example `NS04`) in reviews and commits.
 A module whose tables are audited cannot take a write on a scratch database until this module's
 migrations (the `audit_event_type` enum and `auditlog.audit_trails`) are applied first. Dependent
 harnesses read them from the cargo registry checkout of the version they pin.
+
+## Database tests
+
+The tests under `tests/` that touch Postgres read `DATABASE_URL` (superuser-capable, migrations applied
+beforehand) and fall back to `localhost:5433` only when it is unset; `composition_fence_probe` uses
+`backbone_auditlog`, `decorated_composition_probe` needs the decorated database
+`backbone_auditlog_decorated` (see its header). Probes that need a restricted role connect to the same
+host, port and database with only the user and password replaced, so any port works. They SKIP when
+the database is unreachable.
